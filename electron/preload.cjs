@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("cv2gif", {
   },
   convertToGif: (payload) => ipcRenderer.invoke("convert:gif", payload),
   probeMedia: (inputPath) => ipcRenderer.invoke("media:probe", inputPath),
+  openExternal: (url) => ipcRenderer.invoke("shell:openExternal", url),
   onConvertLog: (callback) => {
     const handler = (_event, data) => callback?.(data);
     ipcRenderer.on("convert:log", handler);

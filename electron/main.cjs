@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, ipcMain } = require("electron");
+﻿const { app, BrowserWindow, ipcMain, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
@@ -63,6 +63,10 @@ ipcMain.handle("window:close", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   win?.close();
 });
+ipcMain.handle("shell:openExternal", async (_event, url) => {
+  if (typeof url !== "string" || url.trim().length === 0) return false;
+  return shell.openExternal(url);
+});
 
 const resolveFfmpegPath = () => {
   const devPath = path.resolve(__dirname, "..", "ffmpeg", "ffmpeg.exe");
@@ -86,6 +90,23 @@ const parseFrameRate = (value) => {
   if (!Number.isFinite(num)) return null;
   if (!den || !Number.isFinite(den)) return num;
   return den === 0 ? null : num / den;
+};
+
+const readGifPaletteSize = (filePath) => {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const buffer = Buffer.alloc(13);
+    fs.readSync(fd, buffer, 0, 13, 0);
+    fs.closeSync(fd);
+    if (buffer.slice(0, 3).toString("ascii") !== "GIF") return null;
+    const packed = buffer[10];
+    const hasGct = (packed & 0x80) !== 0;
+    if (!hasGct) return 0;
+    const sizePower = (packed & 0x07) + 1;
+    return 2 ** sizePower;
+  } catch (_error) {
+    return null;
+  }
 };
 
 ipcMain.handle("media:probe", async (event, inputPath) => {
@@ -209,7 +230,14 @@ ipcMain.handle("convert:gif", async (event, payload) => {
   const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 24;
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const safeLoopCount = Number.isFinite(loopCount) ? loopCount : 0;
-  const paletteColors = Math.max(2, Math.min(256, Math.round(Number.isFinite(colors) ? colors : 256)));
+  const paletteTarget = Math.max(
+    2,
+    Math.min(256, Math.round(Number.isFinite(colors) ? colors : 256))
+  );
+  const paletteColors = Math.max(
+    2,
+    Math.min(256, 2 ** Math.floor(Math.log2(paletteTarget)))
+  );
   const bayerScale = Math.max(0, Math.min(5, Math.round(((Number.isFinite(lossy) ? lossy : 0) / 80) * 5)));
   const scaleFlags = antialias ? "lanczos" : "nearest";
   const safeSpeed = Number.isFinite(speed) && speed >= 1 ? Math.min(10, speed) : 1;
@@ -225,6 +253,9 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     `[s1][p]paletteuse=dither=bayer:bayer_scale=${bayerScale}`;
 
   const args = [
+    "-hide_banner",
+    "-loglevel",
+    "error",
     "-y",
     "-i",
     inputPath,
@@ -242,34 +273,65 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     level: "info",
     message: `使用 ffmpeg：${ffmpegPath}`
   });
+  win?.webContents.send("convert:log", {
+    level: "info",
+    message: `调色板颜色数：${paletteColors}（设置为 ${paletteTarget}）`
+  });
 
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { windowsHide: true });
 
     child.stdout.setEncoding("utf8");
+    let lastProgressAt = 0;
+    const progressState = {};
     child.stdout.on("data", (chunk) => {
       const lines = chunk.split(/\r?\n/).filter(Boolean);
       for (const line of lines) {
-        if (line.startsWith("progress=")) continue;
+        const [key, value] = line.split("=");
+        if (!key || value === undefined) continue;
+        progressState[key] = value;
+        if (key === "progress") {
+          if (value === "end") {
+            win?.webContents.send("convert:log", {
+              level: "info",
+              message: "进度：100%（完成）"
+            });
+          }
+          continue;
+        }
+      }
+      const now = Date.now();
+      if (now - lastProgressAt > 500 && progressState.out_time) {
+        lastProgressAt = now;
+        const frame = progressState.frame ?? "--";
+        const time = progressState.out_time ?? "--";
+        const speed = progressState.speed ?? "--";
         win?.webContents.send("convert:log", {
           level: "info",
-          message: line
+          message: `进度：frame=${frame} time=${time} speed=${speed}`
         });
       }
     });
 
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk) => {
-      const text = chunk.toString();
-      if (!text.trim()) return;
+      const text = chunk.toString().trim();
+      if (!text) return;
       win?.webContents.send("convert:log", {
-        level: "warn",
-        message: text.trim()
+        level: "error",
+        message: text
       });
     });
 
     child.on("close", (code) => {
       if (code === 0) {
+        const paletteSize = readGifPaletteSize(outputPath);
+        if (paletteSize) {
+          win?.webContents.send("convert:log", {
+            level: "info",
+            message: `输出调色板大小：${paletteSize} 色`
+          });
+        }
         win?.webContents.send("convert:done", { outputPath });
         resolve({ outputPath });
       } else {
@@ -282,3 +344,5 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     });
   });
 });
+
+

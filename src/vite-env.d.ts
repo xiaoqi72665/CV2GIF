@@ -14,6 +14,7 @@ type ConvertPayload = {
     lossy: number;
     antialias: boolean;
     speed: number;
+    parallel: number;
   };
 };
 
@@ -40,6 +41,7 @@ declare global {
       };
       convertToGif?: (payload: ConvertPayload) => Promise<{ outputPath: string }>;
       probeMedia?: (inputPath: string) => Promise<MediaProbeResult>;
+      openExternal?: (url: string) => Promise<boolean>;
       onConvertLog?: (callback: (data: { level: string; message: string }) => void) =>
         | (() => void)
         | void;

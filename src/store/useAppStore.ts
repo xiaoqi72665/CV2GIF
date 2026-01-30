@@ -13,6 +13,7 @@ export type ConvertSettings = {
   lossy: number;
   antialias: boolean;
   speed: number;
+  parallel: number;
 };
 
 export type LogLevel = "info" | "warn" | "error";
@@ -24,13 +25,36 @@ export type LogEntry = {
   timestamp: string;
 };
 
+export type QueueStatus = "pending" | "processing" | "done" | "error";
+
+export type QueueItem = {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  status: QueueStatus;
+  outputPath?: string;
+  error?: string;
+};
+
+export type HistoryItem = {
+  id: string;
+  name: string;
+  inputPath: string;
+  outputPath: string;
+  size: number;
+  completedAt: string;
+};
+
 type AppState = {
   theme: ThemeMode;
   sidebarOpen: boolean;
-  activeTab: "convert" | "queue" | "history";
+  activeTab: "import" | "params" | "queue" | "history" | "logs";
   settings: ConvertSettings;
   status: string;
   logs: LogEntry[];
+  queue: QueueItem[];
+  history: HistoryItem[];
   setTheme: (theme: ThemeMode) => void;
   toggleSidebar: () => void;
   setActiveTab: (tab: AppState["activeTab"]) => void;
@@ -38,6 +62,12 @@ type AppState = {
   setStatus: (status: string) => void;
   addLog: (level: LogLevel, message: string) => void;
   clearLogs: () => void;
+  addToQueue: (items: QueueItem[]) => void;
+  updateQueueItem: (id: string, patch: Partial<QueueItem>) => void;
+  removeQueueItem: (id: string) => void;
+  clearQueue: () => void;
+  addHistory: (item: HistoryItem) => void;
+  clearHistory: () => void;
 };
 
 const defaultSettings: ConvertSettings = {
@@ -50,7 +80,8 @@ const defaultSettings: ConvertSettings = {
   colors: 256,
   lossy: 20,
   antialias: true,
-  speed: 1
+  speed: 1,
+  parallel: 2
 };
 
 function applyTheme(theme: ThemeMode) {
@@ -63,10 +94,12 @@ function applyTheme(theme: ThemeMode) {
 export const useAppStore = create<AppState>((set) => ({
   theme: "system",
   sidebarOpen: true,
-  activeTab: "convert",
+  activeTab: "import",
   settings: defaultSettings,
   status: "等待中",
   logs: [],
+  queue: [],
+  history: [],
   setTheme: (theme) => {
     set({ theme });
     applyTheme(theme);
@@ -88,7 +121,29 @@ export const useAppStore = create<AppState>((set) => ({
         ...state.logs
       ].slice(0, 200)
     })),
-  clearLogs: () => set({ logs: [] })
+  clearLogs: () => set({ logs: [] }),
+  addToQueue: (items) =>
+    set((state) => {
+      const existing = new Set(state.queue.map((item) => item.path));
+      const next = items.filter((item) => !existing.has(item.path));
+      return { queue: [...state.queue, ...next] };
+    }),
+  updateQueueItem: (id, patch) =>
+    set((state) => ({
+      queue: state.queue.map((item) =>
+        item.id === id ? { ...item, ...patch } : item
+      )
+    })),
+  removeQueueItem: (id) =>
+    set((state) => ({
+      queue: state.queue.filter((item) => item.id !== id)
+    })),
+  clearQueue: () => set({ queue: [] }),
+  addHistory: (item) =>
+    set((state) => ({
+      history: [item, ...state.history].slice(0, 200)
+    })),
+  clearHistory: () => set({ history: [] })
 }));
 
 export function initializeTheme(theme: ThemeMode) {
