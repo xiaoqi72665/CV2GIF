@@ -1,0 +1,15 @@
+node_modules
+.DS_Store
+.vite
+.dist
+
+dist
+
+# Electron
+release
+
+# Tauri
+src-tauri/target
+
+# FFmpeg
+ffmpeg
