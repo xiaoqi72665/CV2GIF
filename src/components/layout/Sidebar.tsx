@@ -46,8 +46,8 @@ export function Sidebar() {
         )}
       >
         {sidebarOpen && (
-          <span className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
-            Workspace
+          <span className="app-title text-lg font-semibold text-foreground">
+            动图萌转
           </span>
         )}
         <Button

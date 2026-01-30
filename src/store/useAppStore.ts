@@ -8,6 +8,7 @@ export type ConvertSettings = {
   customWidth: number | null;
   customHeight: number | null;
   fps: number;
+  followSourceFps: boolean;
   loopCount: number;
   colors: number;
   lossy: number;
@@ -76,6 +77,7 @@ const defaultSettings: ConvertSettings = {
   customWidth: null,
   customHeight: null,
   fps: 24,
+  followSourceFps: false,
   loopCount: 0,
   colors: 256,
   lossy: 20,

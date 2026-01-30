@@ -11,7 +11,9 @@ export function TitleBar() {
     <div className="app-drag flex h-12 items-center justify-between border-b border-border/70 px-4">
       <div className="flex items-center gap-3">
         <div className="h-2.5 w-2.5 rounded-full bg-primary shadow-soft" />
-        <span className="text-sm font-semibold tracking-wide">动图萌转</span>
+        <span className="text-sm font-semibold tracking-wide text-muted-foreground">
+          本地转换
+        </span>
       </div>
       <div className="flex items-center gap-2">
         <Tooltip>

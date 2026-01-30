@@ -1,8 +1,12 @@
-﻿# CV2GIF Studio
+﻿# 动图萌转
 
 ## 项目概述
 
-CV2GIF Studio 是一款现代、简洁、采用 Material You 设计风格的本地 GIF 转换工具。它提供了直观的用户界面，支持将 APNG 和常见视频格式转换为高质量 GIF 动画，并提供丰富的参数调节选项，满足各种 GIF 制作需求。
+动图萌转是一款现代、简洁、采用 Material You 设计风格的本地 GIF 转换工具。它提供了直观的用户界面，支持将 APNG 和常见视频格式转换为高质量 GIF 动画，并提供丰富的参数调节选项，满足各种 GIF 制作需求。
+
+## 项目截图
+
+![动图萌转界面](docs/images/1.png)
 
 ## 核心功能
 
@@ -29,7 +33,7 @@ CV2GIF Studio 是一款现代、简洁、采用 Material You 设计风格的本�
 - **动画效果**：Framer Motion
 - **构建工具**：Vite
 - **桌面端**：Electron / Tauri（可选）
-- **媒体处理**：FFmpeg
+- **媒体处理**：FFmpeg + gifsicle
 
 ## 环境配置要求
 
@@ -53,9 +57,41 @@ cd CV2GIF
 npm install
 ```
 
-### 3. 安装 FFmpeg（可选，用于桌面端）
+### 3. 安装 FFmpeg（必需，用于桌面端）
 
-项目已内置 FFmpeg 可执行文件在 `ffmpeg/` 目录中，无需额外下载。
+由于打包体积原因，`ffmpeg.exe` 和 `ffprobe.exe` 不随安装包提供。
+
+请手动下载 Windows 版本并放到项目根目录的 `ffmpeg/` 目录中：
+
+```
+ffmpeg/
+  ffmpeg.exe
+  ffprobe.exe
+```
+
+推荐下载来源（示例）：
+
+```
+https://www.gyan.dev/ffmpeg/builds/
+```
+
+> 注意：gifsicle 已随应用打包，无需额外安装。
+便携版（portable）目录结构示例：
+
+```
+动图萌转.exe
+resources/
+  ffmpeg/
+    ffmpeg.exe
+    ffprobe.exe
+```
+打包后的应用请将 FFmpeg 放到安装目录下的 `resources/ffmpeg/`：
+
+```
+<安装目录>/resources/ffmpeg/
+  ffmpeg.exe
+  ffprobe.exe
+```
 
 ## 使用方法
 
@@ -230,3 +266,5 @@ git push origin feature/your-feature-name
 ---
 
 **感谢使用 CV2GIF Studio！** 希望它能帮助您创建出精美的 GIF 动画。
+
+

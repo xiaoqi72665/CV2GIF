@@ -84,6 +84,14 @@ const resolveFfprobePath = () => {
   return null;
 };
 
+const resolveGifsiclePath = () => {
+  const devPath = path.resolve(__dirname, "..", "gifsicle", "gifsicle.exe");
+  if (fs.existsSync(devPath)) return devPath;
+  const packagedPath = path.resolve(process.resourcesPath, "gifsicle", "gifsicle.exe");
+  if (fs.existsSync(packagedPath)) return packagedPath;
+  return null;
+};
+
 const parseFrameRate = (value) => {
   if (!value || typeof value !== "string") return null;
   const [num, den] = value.split("/").map(Number);
@@ -91,6 +99,33 @@ const parseFrameRate = (value) => {
   if (!den || !Number.isFinite(den)) return num;
   return den === 0 ? null : num / den;
 };
+
+const readSourceFps = (inputPath) =>
+  new Promise((resolve) => {
+    const ffprobePath = resolveFfprobePath();
+    if (!ffprobePath) return resolve(null);
+    const args = [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=avg_frame_rate",
+      "-of",
+      "default=nokey=1:noprint_wrappers=1",
+      inputPath
+    ];
+    const child = spawn(ffprobePath, args, { windowsHide: true });
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+    child.on("close", (code) => {
+      if (code !== 0) return resolve(null);
+      const fps = parseFrameRate(output.trim());
+      resolve(Number.isFinite(fps) ? fps : null);
+    });
+  });
 
 const readGifPaletteSize = (filePath) => {
   try {
@@ -108,6 +143,38 @@ const readGifPaletteSize = (filePath) => {
     return null;
   }
 };
+
+const runGifsicle = (win, inputPath, colors) =>
+  new Promise((resolve, reject) => {
+    const gifsiclePath = resolveGifsiclePath();
+    if (!gifsiclePath) {
+      win?.webContents.send("convert:log", {
+        level: "warn",
+        message: "未找到 gifsicle.exe，跳过调色板后处理。"
+      });
+      resolve(false);
+      return;
+    }
+    const args = [
+      "--batch",
+      "--colors",
+      String(colors),
+      "--no-warnings",
+      inputPath
+    ];
+    const child = spawn(gifsiclePath, args, { windowsHide: true });
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve(true);
+      } else {
+        win?.webContents.send("convert:log", {
+          level: "warn",
+          message: `gifsicle 处理失败，错误码 ${code}`
+        });
+        reject(new Error(`gifsicle_failed_${code}`));
+      }
+    });
+  });
 
 ipcMain.handle("media:probe", async (event, inputPath) => {
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -227,7 +294,10 @@ ipcMain.handle("convert:gif", async (event, payload) => {
   const antialias = settings.antialias !== false;
   const speed = Number(settings.speed || 1);
 
-  const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 24;
+  const followSourceFps = settings.followSourceFps === true;
+  const sourceFps = followSourceFps ? await readSourceFps(inputPath) : null;
+  const baseFps = sourceFps ?? fps;
+  const safeFps = Number.isFinite(baseFps) && baseFps > 0 ? baseFps : 24;
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const safeLoopCount = Number.isFinite(loopCount) ? loopCount : 0;
   const paletteTarget = Math.max(
@@ -238,6 +308,7 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     2,
     Math.min(256, 2 ** Math.floor(Math.log2(paletteTarget)))
   );
+  const reserveTransparent = paletteColors > 2 ? 1 : 0;
   const bayerScale = Math.max(0, Math.min(5, Math.round(((Number.isFinite(lossy) ? lossy : 0) / 80) * 5)));
   const scaleFlags = antialias ? "lanczos" : "nearest";
   const safeSpeed = Number.isFinite(speed) && speed >= 1 ? Math.min(10, speed) : 1;
@@ -249,7 +320,7 @@ ipcMain.handle("convert:gif", async (event, payload) => {
       : `scale=iw*${safeScale}:ih*${safeScale}:flags=${scaleFlags}`;
 
   const filterComplex = `fps=${effectiveFps},${scaleFilter},split[s0][s1];` +
-    `[s0]palettegen=max_colors=${paletteColors}:stats_mode=full:reserve_transparent=0[p];` +
+    `[s0]palettegen=max_colors=${paletteColors}:stats_mode=full:reserve_transparent=${reserveTransparent}[p];` +
     `[s1][p]paletteuse=dither=bayer:bayer_scale=${bayerScale}`;
 
   const args = [
@@ -273,10 +344,22 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     level: "info",
     message: `使用 ffmpeg：${ffmpegPath}`
   });
+  if (followSourceFps) {
+    win?.webContents.send("convert:log", {
+      level: "info",
+      message: sourceFps ? `跟随原图帧率：${sourceFps.toFixed(2)} fps` : "跟随原图帧率：未读取到，已回退手动 FPS"
+    });
+  }
   win?.webContents.send("convert:log", {
     level: "info",
     message: `调色板颜色数：${paletteColors}（设置为 ${paletteTarget}）`
   });
+  if (reserveTransparent) {
+    win?.webContents.send("convert:log", {
+      level: "info",
+      message: "调色板已预留透明色"
+    });
+  }
 
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { windowsHide: true });
@@ -323,10 +406,21 @@ ipcMain.handle("convert:gif", async (event, payload) => {
       });
     });
 
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
       if (code === 0) {
+        if (paletteTarget < 256) {
+          try {
+            await runGifsicle(win, outputPath, paletteTarget);
+            win?.webContents.send("convert:log", {
+              level: "info",
+              message: `gifsicle 后处理：强制 ${paletteTarget} 色`
+            });
+          } catch (error) {
+            // keep going even if gifsicle fails
+          }
+        }
         const paletteSize = readGifPaletteSize(outputPath);
-        if (paletteSize) {
+        if (paletteSize !== null) {
           win?.webContents.send("convert:log", {
             level: "info",
             message: `输出调色板大小：${paletteSize} 色`

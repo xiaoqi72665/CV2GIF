@@ -9,6 +9,7 @@ type ConvertPayload = {
     customWidth: number | null;
     customHeight: number | null;
     fps: number;
+    followSourceFps: boolean;
     loopCount: number;
     colors: number;
     lossy: number;

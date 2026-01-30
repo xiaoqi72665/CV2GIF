@@ -1,15 +1,28 @@
 node_modules
 .DS_Store
+Thumbs.db
 .vite
-.dist
 
-dist
-
-# Electron
-release
+# Build outputs
+dist/
+dist/*.exe
+dist/*.blockmap
+dist/win-unpacked/
+release/
+out/
 
 # Tauri
 src-tauri/target
 
-# FFmpeg
-ffmpeg
+# Tooling binaries
+ffmpeg/
+gifsicle/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TS build cache
+*.tsbuildinfo

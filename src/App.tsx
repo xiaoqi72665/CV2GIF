@@ -123,7 +123,6 @@ export default function App() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [fileType, setFileType] = useState<string | null>(null);
-  const [filePath, setFilePath] = useState<string | null>(null);
   const [sourceType, setSourceType] = useState("auto");
   const [isDragging, setIsDragging] = useState(false);
   const [outputPath, setOutputPath] = useState<string | null>(null);
@@ -170,6 +169,7 @@ export default function App() {
         min: 1,
         max: 60,
         step: 1,
+        disabled: settings.followSourceFps,
         onChange: (value: number) => updateSettings({ fps: value })
       },
       {
@@ -251,7 +251,6 @@ export default function App() {
       setFileName(null);
       setFileSize(null);
       setFileType(null);
-      setFilePath(null);
       setMediaInfo({
         width: null,
         height: null,
@@ -271,7 +270,6 @@ export default function App() {
     setFileName(file.name);
     setFileSize(file.size);
     setFileType(file.type || "unknown");
-    setFilePath(path);
     setOutputPath(path ? buildOutputPath(path) : null);
     addLog("info", `已导入文件：${file.name} (${formatBytes(file.size)})`);
     if (!path) {
@@ -375,6 +373,10 @@ export default function App() {
     addLog("info", "批量任务已完成。");
   };
 
+  const baseFps =
+    settings.followSourceFps && mediaInfo.frameRate
+      ? mediaInfo.frameRate
+      : settings.fps;
   const outputDuration =
     mediaInfo.duration && settings.speed
       ? mediaInfo.duration / settings.speed
@@ -721,12 +723,12 @@ export default function App() {
                                   : "--"}
                               </span>
                             </div>
-                            <div className={metricRow}>
-                              <span>输出帧率</span>
-                              <span className="text-foreground">
-                                {formatNumber(settings.fps * settings.speed, 2)} fps
-                              </span>
-                            </div>
+                          <div className={metricRow}>
+                            <span>输出帧率</span>
+                            <span className="text-foreground">
+                              {formatNumber(baseFps * settings.speed, 2)} fps
+                            </span>
+                          </div>
                             <div className={metricRow}>
                               <span>播放速度</span>
                               <span className="text-foreground">
@@ -876,6 +878,7 @@ export default function App() {
                                 min={item.min}
                                 max={item.max}
                                 step={item.step}
+                                disabled={item.disabled}
                                 onChange={(event) =>
                                   item.onChange(Number(event.target.value))
                                 }
@@ -886,8 +889,18 @@ export default function App() {
                               min={item.min}
                               max={item.max}
                               step={item.step}
+                              disabled={item.disabled}
                               onValueChange={(values) => item.onChange(values[0])}
                             />
+                            <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
+                              <span>跟随原图帧率</span>
+                              <Switch
+                                checked={settings.followSourceFps}
+                                onCheckedChange={(checked) =>
+                                  updateSettings({ followSourceFps: checked })
+                                }
+                              />
+                            </div>
                           </div>
                         ))}
 
