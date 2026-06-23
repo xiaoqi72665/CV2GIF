@@ -57,26 +57,28 @@ cd CV2GIF
 npm install
 ```
 
-### 3. 安装 FFmpeg（必需，用于桌面端）
+### 3. 准备 FFmpeg（桌面端）
 
-由于打包体积原因，`ffmpeg.exe` 和 `ffprobe.exe` 不随安装包提供。
+桌面端安装包会随应用内置 `ffmpeg.exe` 和 `ffprobe.exe`。
 
-请手动下载 Windows 版本并放到项目根目录的 `ffmpeg/` 目录中：
+开发或重新打包时，请将 Windows 版本放到项目根目录的 `ffmpeg/` 目录中：
 
 ```
 ffmpeg/
   ffmpeg.exe
   ffprobe.exe
+  LICENSE
+  README.txt
 ```
 
-推荐下载来源（示例）：
+推荐使用 gyan.dev 的 essentials build：
 
 ```
 https://www.gyan.dev/ffmpeg/builds/
 ```
 
-> 注意：gifsicle 已随应用打包，无需额外安装。
-便携版（portable）目录结构示例：
+> 注意：gifsicle 也已随应用打包，无需额外安装。
+打包后的目录结构示例：
 
 ```
 动图萌转.exe
@@ -84,13 +86,8 @@ resources/
   ffmpeg/
     ffmpeg.exe
     ffprobe.exe
-```
-打包后的应用请将 FFmpeg 放到安装目录下的 `resources/ffmpeg/`：
-
-```
-<安装目录>/resources/ffmpeg/
-  ffmpeg.exe
-  ffprobe.exe
+    LICENSE
+    README.txt
 ```
 
 ## 使用方法
@@ -119,13 +116,15 @@ npm run dev:electron
 npm run build
 ```
 
-构建产物将生成在 `dist/` 目录中。
+前端构建产物将生成在 `dist-renderer/` 目录中。
 
 #### Electron 版本
 
 ```bash
 npm run build:electron
 ```
+
+桌面端安装包将生成在 `release/` 目录中。
 
 ### 基本使用流程
 
@@ -266,5 +265,3 @@ git push origin feature/your-feature-name
 ---
 
 **感谢使用 CV2GIF Studio！** 希望它能帮助您创建出精美的 GIF 动画。
-
-

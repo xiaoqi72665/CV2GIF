@@ -5,6 +5,7 @@ Thumbs.db
 
 # Build outputs
 dist/
+dist-renderer/
 dist/*.exe
 dist/*.blockmap
 dist/win-unpacked/
