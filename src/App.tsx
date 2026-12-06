@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   FileText,
@@ -98,7 +98,7 @@ const parseCustomSize = (value: string) => {
 };
 
 const getFilePath = (file: File) =>
-  (file as File & { path?: string }).path ?? null;
+  window.cv2gif?.getFilePath?.(file) || null;
 
 export default function App() {
   const {

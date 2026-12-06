@@ -1,7 +1,50 @@
-﻿const { app, BrowserWindow, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
+const { pathToFileURL } = require("url");
+
+const entryPath = path.join(__dirname, "../dist-renderer/index.html");
+const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
+const allowedPage = app.isPackaged ? pathToFileURL(entryPath).href : new URL(devUrl).href;
+const isTrustedPage = (url) => {
+  try {
+    const candidate = new URL(url);
+    const expected = new URL(allowedPage);
+    candidate.hash = "";
+    candidate.search = "";
+    expected.hash = "";
+    expected.search = "";
+    return candidate.href === expected.href;
+  } catch { return false; }
+};
+const handle = (channel, callback) => ipcMain.handle(channel, (event, ...args) => {
+  if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+      !isTrustedPage(event.senderFrame.url)) {
+    throw new Error("untrusted_ipc_sender");
+  }
+  return callback(event, ...args);
+});
+
+const isLocalFile = (value) => typeof value === "string" &&
+  path.isAbsolute(value) && !value.startsWith("\\\\") &&
+  !value.includes("\0") && !/^\\\\[?.]\\/.test(value);
+
+const checkInput = (inputPath) => {
+  if (!isLocalFile(inputPath) || !fs.statSync(inputPath, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error("invalid_input_file");
+  }
+};
+
+const checkOutput = (inputPath, outputPath) => {
+  checkInput(inputPath);
+  if (!isLocalFile(outputPath) || path.extname(outputPath).toLowerCase() !== ".gif" ||
+      path.dirname(path.resolve(inputPath)).toLowerCase() !== path.dirname(path.resolve(outputPath)).toLowerCase() ||
+      path.resolve(inputPath).toLowerCase() === path.resolve(outputPath).toLowerCase()) {
+    throw new Error("invalid_output_path");
+  }
+  if (fs.existsSync(outputPath)) throw new Error("output_already_exists");
+};
 
 const createWindow = () => {
   const mainWindow = new BrowserWindow({
@@ -16,13 +59,17 @@ const createWindow = () => {
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true
     }
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!isTrustedPage(url)) event.preventDefault();
+  });
   if (app.isPackaged) {
-    mainWindow.loadFile(path.join(__dirname, "../dist-renderer/index.html"));
+    mainWindow.loadFile(entryPath);
   } else {
     mainWindow.loadURL(devUrl);
     mainWindow.webContents.openDevTools({ mode: "detach" });
@@ -44,12 +91,12 @@ app.on("window-all-closed", () => {
   }
 });
 
-ipcMain.handle("window:minimize", (event) => {
+handle("window:minimize", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   win?.minimize();
 });
 
-ipcMain.handle("window:toggleMaximize", (event) => {
+handle("window:toggleMaximize", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win) return;
   if (win.isMaximized()) {
@@ -59,13 +106,17 @@ ipcMain.handle("window:toggleMaximize", (event) => {
   }
 });
 
-ipcMain.handle("window:close", (event) => {
+handle("window:close", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   win?.close();
 });
-ipcMain.handle("shell:openExternal", async (_event, url) => {
-  if (typeof url !== "string" || url.trim().length === 0) return false;
-  return shell.openExternal(url);
+handle("shell:openExternal", async (_event, url) => {
+  try {
+    const target = new URL(url);
+    if (target.protocol !== "https:" || target.username || target.password) return false;
+    await shell.openExternal(target.href);
+    return true;
+  } catch { return false; }
 });
 
 const resolveFfmpegPath = () => {
@@ -107,6 +158,7 @@ const readSourceFps = (inputPath) =>
     const args = [
       "-v",
       "error",
+      "-protocol_whitelist", "file,pipe",
       "-select_streams",
       "v:0",
       "-show_entries",
@@ -117,6 +169,7 @@ const readSourceFps = (inputPath) =>
     ];
     const child = spawn(ffprobePath, args, { windowsHide: true });
     let output = "";
+    child.once("error", () => resolve(null));
     child.stdout.on("data", (chunk) => {
       output += chunk.toString();
     });
@@ -163,6 +216,7 @@ const runGifsicle = (win, inputPath, colors) =>
       inputPath
     ];
     const child = spawn(gifsiclePath, args, { windowsHide: true });
+    child.once("error", reject);
     child.on("close", (code) => {
       if (code === 0) {
         resolve(true);
@@ -176,11 +230,9 @@ const runGifsicle = (win, inputPath, colors) =>
     });
   });
 
-ipcMain.handle("media:probe", async (event, inputPath) => {
+handle("media:probe", async (event, inputPath) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!inputPath) {
-    return { error: "missing_input" };
-  }
+  try { checkInput(inputPath); } catch { return { error: "invalid_input_file" }; }
 
   const ffprobePath = resolveFfprobePath();
   if (!ffprobePath) {
@@ -194,6 +246,7 @@ ipcMain.handle("media:probe", async (event, inputPath) => {
   const args = [
     "-v",
     "error",
+    "-protocol_whitelist", "file,pipe",
     "-count_frames",
     "-select_streams",
     "v:0",
@@ -210,6 +263,7 @@ ipcMain.handle("media:probe", async (event, inputPath) => {
     const child = spawn(ffprobePath, args, { windowsHide: true });
     let output = "";
     let errorOutput = "";
+    child.once("error", () => resolve({ error: "ffprobe_spawn_failed" }));
 
     child.stdout.on("data", (chunk) => {
       output += chunk.toString();
@@ -258,7 +312,7 @@ ipcMain.handle("media:probe", async (event, inputPath) => {
   });
 });
 
-ipcMain.handle("convert:gif", async (event, payload) => {
+handle("convert:gif", async (event, payload) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const ffmpegPath = resolveFfmpegPath();
   if (!ffmpegPath) {
@@ -282,6 +336,8 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     });
     throw new Error("missing_paths");
   }
+
+  checkOutput(inputPath, outputPath);
 
   const fps = Number(settings.fps || 24);
   const scale = Number(settings.scale || 1);
@@ -327,7 +383,8 @@ ipcMain.handle("convert:gif", async (event, payload) => {
     "-hide_banner",
     "-loglevel",
     "error",
-    "-y",
+    "-n",
+    "-protocol_whitelist", "file,pipe",
     "-i",
     inputPath,
     "-filter_complex",
@@ -363,6 +420,7 @@ ipcMain.handle("convert:gif", async (event, payload) => {
 
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { windowsHide: true });
+    child.once("error", reject);
 
     child.stdout.setEncoding("utf8");
     let lastProgressAt = 0;
@@ -410,8 +468,8 @@ ipcMain.handle("convert:gif", async (event, payload) => {
       if (code === 0) {
         if (paletteTarget < 256) {
           try {
-            await runGifsicle(win, outputPath, paletteTarget);
-            win?.webContents.send("convert:log", {
+            const optimized = await runGifsicle(win, outputPath, paletteTarget);
+            if (optimized) win?.webContents.send("convert:log", {
               level: "info",
               message: `gifsicle 后处理：强制 ${paletteTarget} 色`
             });

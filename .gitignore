@@ -27,3 +27,17 @@ yarn-error.log*
 
 # TS build cache
 *.tsbuildinfo
+
+# Local AI tooling and caches
+.codex/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+Desktop.ini
+desktop.ini
+*.pfx
+*.p12
+*.pem
+*.key

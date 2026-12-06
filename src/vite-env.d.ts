@@ -1,4 +1,4 @@
-﻿/// <reference types="vite/client" />
+/// <reference types="vite/client" />
 
 type ConvertPayload = {
   inputPath: string;
@@ -35,6 +35,7 @@ type MediaProbeResult = {
 declare global {
   interface Window {
     cv2gif?: {
+      getFilePath?: (file: File) => string;
       window?: {
         minimize?: () => void;
         maximize?: () => void;

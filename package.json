@@ -9,11 +9,16 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "dev:electron": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron ./electron/main.cjs\"",
-    "build:electron": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false npm run build && electron-builder"
+    "build:electron": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false npm run build && electron-builder --publish never",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
-    "@radix-ui/react-separator": "^1.0.3",
+    "@fontsource/manrope": "5.3.1",
+    "@fontsource/space-grotesk": "5.3.0",
+    "@fontsource/zcool-kuaile": "5.3.0",
     "@radix-ui/react-select": "^2.0.0",
+    "@radix-ui/react-separator": "^1.0.3",
     "@radix-ui/react-slider": "^1.2.0",
     "@radix-ui/react-slot": "^1.0.2",
     "@radix-ui/react-switch": "^1.1.0",
@@ -34,13 +39,13 @@
     "autoprefixer": "^10.4.20",
     "concurrently": "^8.2.2",
     "cross-env": "^7.0.3",
-    "electron": "^31.1.0",
-    "electron-builder": "^24.13.3",
-    "rcedit": "^4.0.1",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
     "postcss": "^8.4.41",
+    "rcedit": "^4.0.1",
     "tailwindcss": "^3.4.10",
     "typescript": "^5.6.3",
-    "vite": "^5.4.8",
+    "vite": "6.4.6",
     "wait-on": "^7.2.0"
   },
   "build": {
@@ -54,14 +59,21 @@
       "dist-renderer/**/*",
       "electron/**/*",
       "package.json",
-      "!node_modules/**/*"
+      "!node_modules/**/*",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "third-party/licenses/**/*"
     ],
     "extraResources": [
       {
         "from": "gifsicle",
         "to": "gifsicle",
         "filter": [
-          "**/*"
+          "gifsicle.exe",
+          "gifdiff.exe",
+          "LICENSE*",
+          "COPYING*",
+          "README*"
         ]
       },
       {
@@ -87,5 +99,12 @@
       "installerIcon": "icon/app.ico",
       "uninstallerIcon": "icon/app.ico"
     }
+  },
+  "license": "MIT",
+  "author": "xiaoqi72665",
+  "description": "Local APNG and video to GIF converter for Windows",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaoqi72665/CV2GIF.git"
   }
 }
